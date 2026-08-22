@@ -9,7 +9,7 @@ SaaS de marketplace em **Next.js 14 (App Router)**, TypeScript e Tailwind CSS. O
 3. Instale e inicie:
 
    ```bash
-   npm install
+   npm instal
    npm run dev
    ```
 
@@ -39,6 +39,7 @@ npm run build
 | Cookie do admin | `ADMIN_SESSION_SECRET` em `.env.local` | Obrigatória em produção; use uma sequência longa e aleatória. |
 | Discord | Painel `/admin` → Configurações ou `DISCORD_WEBHOOK_URL` | Informe uma URL de webhook HTTPS de um canal. |
 | Pushcut | Painel `/admin` → Configurações ou `PUSHCUT_URL` + `PUSHCUT_API_KEY` | Use uma URL como `https://api.pushcut.io/v1/notifications/NomeDaNotificacao`. |
+| Marcha | Variáveis de ambiente (`MARCHA_API_KEY`) | Chave `mk_live_…` ou `mk_test_…`; nunca é salva no painel. A Marcha exige os dados reais do comprador. |
 
 Campos salvos pelo painel têm prioridade sobre as variáveis de ambiente. As integrações são opcionais: se uma URL estiver vazia, ela será ignorada no pedido.
 
@@ -58,14 +59,16 @@ Campos salvos pelo painel têm prioridade sobre as variáveis de ambiente. As in
 | `GET /api/products` | Catálogo público e identidade da loja. |
 | `POST /api/products` | Cria produto (admin). |
 | `PUT` / `DELETE /api/products/:id` | Atualiza ou remove produto (admin). |
-| `POST /api/orders` | Valida carrinho, cria pedido JSON e dispara as notificações. |
+| `POST /api/orders` | Valida carrinho, cria cobrança PIX na MarchaPay e devolve o QR Code. |
+| `GET /api/orders/:id?customerToken=...` | Consulta o pedido e sincroniza o status do PIX. |
+| `POST /api/webhooks/marcha?token=...` | Postback da MarchaPay (`order.paid`, etc.). |
 | `GET /api/orders?customerToken=...` | Retorna somente pedidos daquele dispositivo. |
 | `GET /api/orders?scope=admin` | Lista pedidos para o painel autenticado. |
 | `GET` / `PUT /api/settings` | Lê e atualiza configurações (admin). |
 
 O carrinho envia apenas IDs e quantidades; preço, nome e total são recalculados no servidor a partir de `data/products.json`.
 
-## Persistência JSON
+## Persistência local e produção
 
 Os arquivos são criados com exemplos mínimos e podem ser revisados diretamente:
 
@@ -73,7 +76,7 @@ Os arquivos são criados com exemplos mínimos e podem ser revisados diretamente
 - `data/orders.json`
 - `data/settings.json`
 
-As gravações usam arquivo temporário seguido de rename, reduzindo o risco de arquivo parcial em uma interrupção. Esse modelo é apropriado para execução local, protótipos e servidores com disco persistente. Para ambientes serverless/replicados, substitua a camada de `lib/storage.ts` por armazenamento persistente compartilhado.
+Localmente as gravações usam arquivo temporário seguido de rename. Na Netlify, `lib/storage.ts` usa Netlify Blobs para que leads, pedidos e catálogo sobrevivam às invocações serverless.
 
 ## Notificações e próximos passos
 
@@ -83,3 +86,28 @@ Após cada pedido gravado, `lib/notifications.ts` envia:
 - um `POST` ao endpoint Pushcut com `API-Key`, quando configurada.
 
 O ponto de expansão de chat está marcado como `TODO(chat)` em `components/order-history.tsx`. Um provedor futuro deve usar o ID do pedido como chave de conversa, sem expor o token que separa os pedidos do cliente.
+
+## Marcha PIX em produção
+
+O checkout cria uma cobrança avulsa em `POST /sellers/orders/`. A API Key nunca é enviada ao navegador: ela deve existir somente nas variáveis de ambiente da Netlify. Os produtos do catálogo local não possuem UUIDs de produto da Marcha; o servidor calcula o total a partir dos IDs/quantidades validados e envia `payment.gross_amount` em centavos.
+
+| Variável | Uso |
+| --- | --- |
+| `MARCHA_API_KEY` | Chave `mk_test_...` ou `mk_live_...` criada em Configurações → API Keys. |
+| `MARCHA_WEBHOOK_SECRET` | Segredo devolvido uma única vez ao cadastrar o webhook global. |
+| `MARCHA_API_URL` | `https://api.somosmarcha.com/api/v1`. |
+
+Cadastre na Marcha o webhook global `https://SEU-DOMINIO/api/webhooks/marcha`. Selecione `order.paid`, `order.expired`, `order.cancelled`, `order.refunded`, `order.chargeback` e `payment.approved`; copie o segredo retornado para `MARCHA_WEBHOOK_SECRET`.
+
+O endpoint usa o corpo bruto e compara `X-Webhook-Signature` com `sha256=<HMAC-SHA256(raw_body, MARCHA_WEBHOOK_SECRET)>`. Também persiste e deduplica `X-Webhook-Event-Id`. Um pagamento só passa a `PAID` com status confiável da Marcha (webhook ou consulta no backend), nunca por uma ação do browser.
+
+Para cobrança avulsa a Marcha exige `customer.name`, `customer.tax_id`, `customer.email`, `payment.gross_amount` (inteiro em centavos) e `payment`. CPF/CNPJ, nome e e-mail precisam ser do comprador real; não podem ser substituídos por dados da loja. `customer.phone` é opcional para a API, mas é solicitado para suporte. `tax_id_type` é calculado pelo servidor a partir de 11/14 dígitos. `items` não é enviado porque os produtos não foram cadastrados como produtos da Marcha.
+
+A resposta usa `data.uuid` como ID Marcha e `data.pix.copy_and_paste` e `data.pix.qr_code_image_base64` para o PIX. O QR é o PNG Base64 retornado pela Marcha, sem geração local. Os status documentados incluem `PENDING`, `PROCESSING`, `PAID`, `REFUSED`, `REFUNDED`, `CANCELED`, `EXPIRED`, `MED` e `CHARGEBACK`.
+
+Em produção Netlify, pedidos/leads, catálogo e configurações usam Netlify Blobs (`@netlify/blobs`), não o sistema de arquivos efêmero. O lead é salvo em `CHECKOUT_STARTED` antes da chamada à Marcha; o `checkoutId` do navegador é reservado de modo idempotente para impedir PIX duplicado após clique duplo/recarga.
+
+1. Configure as variáveis acima e publique.
+2. Use uma API Key `mk_test_...`, faça checkout com dados de teste válidos e confirme que QR/copia-e-cola vieram da Marcha.
+3. Use o reenvio de entrega no painel da Marcha para validar assinatura, deduplicação e a transição para `PAID`.
+4. Publique o vídeo tutorial existente como `public/tutorial.mp4`; o checkout pós-pagamento o reproduz quando esse arquivo estiver disponível.

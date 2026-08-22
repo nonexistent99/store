@@ -1,5 +1,14 @@
 [
   {
+    "id": "prd_a04cf34d725f",
+    "name": "teste pix",
+    "description": "",
+    "price": 500,
+    "active": true,
+    "createdAt": "2026-08-22T10:36:47.725Z",
+    "updatedAt": "2026-08-22T10:55:28.247Z"
+  },
+  {
     "id": "prd_efeb9ae7da4a",
     "name": "Claude Code MAX 20x (30d)",
     "description": "- Claude Code MAX 20x acesso privado (30 dias)",

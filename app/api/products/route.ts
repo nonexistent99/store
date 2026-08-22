@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { isAdminRequest } from "@/lib/auth";
+import { getMarchaApiKey } from "@/lib/marcha";
 import { getProducts, getSettings, saveProducts } from "@/lib/storage";
 import type { Product } from "@/lib/types";
 
@@ -30,6 +31,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     products: products.filter((product) => product.active),
     store: settings.store,
+    payments: { pixEnabled: Boolean(getMarchaApiKey()) },
   });
 }
 

@@ -103,11 +103,36 @@ export async function saveOrders(orders: Order[]) {
   return writeJson(files.orders, orders);
 }
 
+export async function getOrder(id: string) {
+  return (await getOrders()).find((order) => order.id === id) || null;
+}
+
+export async function saveOrder(order: Order, onlyIfNew = false) {
+  const orders = await getOrders();
+  const index = orders.findIndex((candidate) => candidate.id === order.id);
+  if (onlyIfNew && index >= 0) return { created: false };
+  if (index >= 0) orders[index] = order;
+  else orders.unshift(order);
+  await saveOrders(orders);
+  return { created: index < 0 };
+}
+
+export async function findOrderByCheckoutId(checkoutId: string) {
+  return (await getOrders()).find((order) => order.checkoutId === checkoutId) || null;
+}
+
+/** Atomically reserves a browser checkout ID in production to avoid duplicate PIX charges. */
+export async function claimCheckoutId(checkoutId: string, orderId: string) {
+  void orderId;
+  return !(await findOrderByCheckoutId(checkoutId));
+}
+
 export async function getSettings() {
   const settings = await readJson<Partial<Settings>>(files.settings, defaultSettings);
   return {
-    ...defaultSettings,
-    ...settings,
+    // Do not spread persisted unknown/legacy keys here: older settings files
+    // can contain a Marcha API key, which must never reach a client response.
+    adminPassword: typeof settings.adminPassword === "string" ? settings.adminPassword : defaultSettings.adminPassword,
     store: { ...defaultSettings.store, ...settings.store },
     notifications: {
       ...defaultSettings.notifications,

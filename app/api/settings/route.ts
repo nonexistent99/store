@@ -6,7 +6,11 @@ import type { SafeSettings, Settings } from "@/lib/types";
 
 function toSafeSettings(settings: Settings): SafeSettings {
   const { adminPassword, ...safeSettings } = settings;
-  return { ...safeSettings, hasAdminPassword: Boolean(adminPassword || process.env.ADMIN_PASSWORD) };
+  return {
+    ...safeSettings,
+    hasAdminPassword: Boolean(adminPassword || process.env.ADMIN_PASSWORD),
+    hasMarchaApiKey: Boolean(process.env.MARCHA_API_KEY),
+  };
 }
 
 export async function GET(request: NextRequest) {

@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { ArrowUpRight, Bag, Check, ChevronRight, Minus, Plus, Spark, Trash } from "@/components/icons";
+import { ArrowUpRight, Bag, Check, ChevronRight, Close, Copy, Minus, Plus, Spark, Trash } from "@/components/icons";
 import { formatCurrency } from "@/lib/format";
-import type { CartItem, Product } from "@/lib/types";
+import type { CartItem, Order, Product } from "@/lib/types";
 
 type Store = { name: string; description: string; supportEmail: string; currency: "BRL" };
-type ProductResponse = { products: Product[]; store: Store };
+type ProductResponse = { products: Product[]; store: Store; payments?: { pixEnabled: boolean } };
+type PublicOrder = Omit<Order, "customerToken">;
 
 const customerTokenKey = "vento_customer_token";
+const checkoutIdKey = "kng_checkout_id";
 
 function getCustomerToken() {
   const storedToken = window.localStorage.getItem(customerTokenKey);
@@ -19,6 +21,16 @@ function getCustomerToken() {
   window.localStorage.setItem(customerTokenKey, newToken);
   return newToken;
 }
+
+function getCheckoutId() {
+  const current = window.localStorage.getItem(checkoutIdKey);
+  if (current) return current;
+  const next = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  window.localStorage.setItem(checkoutIdKey, next);
+  return next;
+}
+
+function clearCheckoutId() { window.localStorage.removeItem(checkoutIdKey); }
 
 function ProductVisual({ product }: { product: Product }) {
   if (product.imageUrl) {
@@ -32,15 +44,124 @@ function ProductVisual({ product }: { product: Product }) {
   );
 }
 
+function PixCheckout({
+  order,
+  currency,
+  onClose,
+  onPaid,
+}: {
+  order: PublicOrder;
+  currency: "BRL";
+  onClose: () => void;
+  onPaid: (order: PublicOrder) => void;
+}) {
+  const [current, setCurrent] = useState(order);
+  const [copied, setCopied] = useState(false);
+  const pix = current.payment?.pix;
+  const paid = current.status === "PAID" || current.status === "confirmed" || current.status === "processing" || current.status === "completed";
+  const cancelled = current.status === "EXPIRED" || current.status === "CANCELLED" || current.status === "cancelled";
+  const onPaidRef = useRef(onPaid);
+  onPaidRef.current = onPaid;
+
+  useEffect(() => {
+    if (paid || cancelled) return;
+    const token = window.localStorage.getItem(customerTokenKey);
+    if (!token) return;
+
+    let cancelledPoll = false;
+    async function poll() {
+      try {
+        const response = await fetch(`/api/orders/${encodeURIComponent(order.id)}?customerToken=${encodeURIComponent(token || "")}`);
+        const data = await response.json();
+        if (!response.ok || cancelledPoll || !data.order) return;
+        setCurrent(data.order as PublicOrder);
+        if (data.order.status === "PAID" || data.order.status === "confirmed" || data.order.status === "processing" || data.order.status === "completed") {
+          onPaidRef.current(data.order as PublicOrder);
+        }
+      } catch {
+        // Keep showing the QR while the network recovers.
+      }
+    }
+
+    const interval = window.setInterval(poll, 3500);
+    void poll();
+    return () => {
+      cancelledPoll = true;
+      window.clearInterval(interval);
+    };
+  }, [order.id, paid, cancelled]);
+
+  async function copyPix() {
+    if (!pix?.copyAndPaste) return;
+    try {
+      await navigator.clipboard.writeText(pix.copyAndPaste);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-ink/80 px-4 py-8 backdrop-blur-sm">
+      <div role="dialog" aria-modal="true" aria-labelledby="pix-title" className="relative w-full max-w-md overflow-hidden rounded-2xl border border-mist/15 bg-panel p-5 shadow-glow sm:p-7">
+        <button onClick={onClose} className="focus-ring absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full text-mist/50 transition hover:bg-mist/10 hover:text-mist" aria-label="Fechar pagamento">
+          <Close className="h-4 w-4" />
+        </button>
+        {paid ? (
+          <div className="text-center">
+            <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-mint text-ink"><Check className="h-6 w-6" /></span>
+            <h2 id="pix-title" className="mt-5 font-display text-3xl tracking-[-.08em]">Pagamento confirmado.</h2>
+            <p className="mt-3 text-sm leading-6 text-mist/60">A equipe de suporte vai ajudar com o acesso e a instalação.</p>
+            <div className="mt-6 overflow-hidden rounded-xl border border-mist/15 bg-ink/40 text-left"><p className="px-4 py-3 text-xs font-bold uppercase tracking-[.14em] text-mint">Tutorial de instalação</p><div className="aspect-video bg-ink"><video controls className="h-full w-full" src="/tutorial.mp4">Seu navegador não suporta vídeo.</video></div><p className="px-4 py-3 text-xs text-mist/55">O vídeo é exibido quando o arquivo <code>public/tutorial.mp4</code> estiver publicado.</p></div>
+            <a href="https://wa.me/5562981918641" target="_blank" rel="noreferrer" className="focus-ring mt-5 flex h-12 w-full items-center justify-center rounded-lg bg-mint text-sm font-bold text-ink">Falar com o suporte</a>
+          </div>
+        ) : cancelled ? (
+          <div className="text-center">
+            <h2 id="pix-title" className="mt-2 font-display text-3xl tracking-[-.08em]">PIX expirado.</h2>
+            <p className="mt-3 text-sm leading-6 text-mist/60">Gere um novo código no checkout para continuar.</p>
+          </div>
+        ) : (
+          <>
+            <p className="text-[11px] font-bold uppercase tracking-[.22em] text-mint">pagamento pix</p>
+            <h2 id="pix-title" className="mt-2 font-display text-3xl tracking-[-.08em]">Escaneie e pague.</h2>
+            <p className="mt-2 text-sm leading-6 text-mist/60">O QR Code já está pronto. Não é preciso preencher nome, CPF ou e-mail.</p>
+            <div className="mt-5 grid place-items-center rounded-2xl bg-mist p-4">
+              {pix?.qrCodeImageBase64 ? (
+                <img src={`data:image/png;base64,${pix.qrCodeImageBase64}`} alt="QR Code PIX" className="h-56 w-56 rounded-lg" />
+              ) : (
+                <p className="px-4 py-16 text-center text-sm text-ink/70">Use o código copia e cola abaixo.</p>
+              )}
+            </div>
+            <div className="mt-4 flex items-end justify-between">
+              <span className="text-sm text-mist/55">Total</span>
+              <span className="font-display text-3xl tracking-[-.07em] text-mint">{formatCurrency(current.total, currency)}</span>
+            </div>
+            <button type="button" onClick={() => void copyPix()} className="focus-ring mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-mist/20 text-sm font-bold transition hover:border-mint hover:text-mint">
+              <Copy className="h-4 w-4" />
+              {copied ? "Código copiado" : "Copiar código PIX"}
+            </button>
+            <p className="mt-4 text-center text-xs text-mist/45">Pedido {current.id} · Status: {current.paymentStatus || "PENDENTE"}</p>
+            <button type="button" onClick={() => window.location.reload()} className="focus-ring mt-3 w-full text-xs font-bold text-mint">Atualizar status do pagamento</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function Marketplace() {
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [store, setStore] = useState<Store>({ name: "Vento", description: "Produtos digitais e experiências que acompanham seu ritmo.", supportEmail: "suporte@exemplo.com", currency: "BRL" });
+  const [pixEnabled, setPixEnabled] = useState(true);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState("");
-  const [buyer, setBuyer] = useState({ name: "", instagram: "", phone: "" });
+  const [buyer, setBuyer] = useState({ name: "", instagram: "", phone: "", email: "", taxId: "" });
+  const [marketingConsent, setMarketingConsent] = useState(false);
+  const [pendingOrder, setPendingOrder] = useState<PublicOrder | null>(null);
 
   useEffect(() => {
     fetch("/api/products")
@@ -51,6 +172,7 @@ export function Marketplace() {
       .then((data) => {
         setProducts(data.products);
         setStore(data.store);
+        setPixEnabled(data.payments?.pixEnabled !== false);
       })
       .catch(() => setMessage("Não foi possível carregar o catálogo agora."))
       .finally(() => setIsLoading(false));
@@ -84,14 +206,23 @@ export function Marketplace() {
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ buyer, items: cart, customerToken: getCustomerToken() }),
+        body: JSON.stringify({
+          buyer,
+          items: cart,
+          customerToken: getCustomerToken(),
+          checkoutId: getCheckoutId(),
+          marketingConsent,
+          source: window.location.pathname,
+          utm: Object.fromEntries(["utm_source", "utm_medium", "utm_campaign"].map((key) => [key.replace("utm_", ""), new URLSearchParams(window.location.search).get(key) || undefined])),
+        }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Não foi possível concluir o pedido.");
+      if (!response.ok) throw new Error(data.error || "Não foi possível gerar o PIX.");
       setCart([]);
-      router.push("/marketplace/meus-pedidos");
+      setPendingOrder(data.order as PublicOrder);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Não foi possível concluir o pedido.");
+      clearCheckoutId();
+      setMessage(error instanceof Error ? error.message : "Não foi possível gerar o PIX.");
     } finally {
       setIsSubmitting(false);
     }
@@ -129,7 +260,7 @@ export function Marketplace() {
 
         <section className="border-y border-mist/15 bg-panel/55 py-3">
           <div className="mx-auto flex max-w-7xl items-center gap-3 overflow-hidden px-5 text-[11px] font-bold uppercase tracking-[.2em] text-mist/55 sm:px-8 lg:px-10">
-            <span>checkout simples</span><span className="text-mint">✳</span><span>atualizações de pedido</span><span className="text-mint">✳</span><span>suporte humano</span>
+            <span>pix instantâneo</span><span className="text-mint">✳</span><span>qr code na hora</span><span className="text-mint">✳</span><span>confirmação automática</span>
           </div>
         </section>
 
@@ -170,7 +301,12 @@ export function Marketplace() {
 
         <section id="checkout" className="scroll-mt-6 border-t border-mist/15 bg-[#0e1516]/95">
           <div className="mx-auto grid max-w-7xl gap-10 px-5 py-16 sm:px-8 lg:grid-cols-[.9fr_1.1fr] lg:px-10">
-            <div><p className="text-[11px] font-bold uppercase tracking-[.22em] text-mint">02 / checkout</p><h2 className="mt-3 max-w-md font-display text-5xl leading-[.9] tracking-[-.09em]">Seu pedido, sem ruído.</h2><p className="mt-5 max-w-sm text-sm leading-6 text-mist/60">Os dados abaixo criam seu pedido e liberam a área de acompanhamento. O pagamento real pode ser conectado a este mesmo fluxo depois.</p><div className="mt-8 flex items-center gap-3 text-sm text-mist/70"><span className="grid h-7 w-7 place-items-center rounded-full bg-mint text-ink"><Check className="h-4 w-4" /></span> Confirmação e notificações automáticas</div></div>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[.22em] text-mint">02 / checkout</p>
+              <h2 className="mt-3 max-w-md font-display text-5xl leading-[.9] tracking-[-.09em]">Pague no PIX, sem ficha.</h2>
+              <p className="mt-5 max-w-sm text-sm leading-6 text-mist/60">O QR Code aparece na hora. A Marcha exige seus dados reais de identificação para emitir a cobrança; eles não são substituídos por dados da loja.</p>
+              <div className="mt-8 flex items-center gap-3 text-sm text-mist/70"><span className="grid h-7 w-7 place-items-center rounded-full bg-mint text-ink"><Check className="h-4 w-4" /></span> Confirmação automática após o PIX</div>
+            </div>
 
             <div className="rounded-2xl border border-mist/15 bg-panel p-5 shadow-glow sm:p-7">
               <div className="flex items-center justify-between border-b border-mist/10 pb-5"><h3 className="font-display text-2xl tracking-[-.07em]">Resumo da bolsa</h3><span className="font-mono text-xs text-mist/50">{itemCount} item{itemCount === 1 ? "" : "s"}</span></div>
@@ -178,18 +314,36 @@ export function Marketplace() {
                 {detailedCart.length ? detailedCart.map((item) => <div key={item.id} className="flex items-center justify-between gap-3 py-4"><div className="min-w-0"><p className="truncate text-sm font-bold">{item.name}</p><p className="mt-1 text-xs text-mist/50">{item.quantity} × {formatCurrency(item.price, store.currency)}</p></div><button onClick={() => updateCart(item.id, -item.quantity)} className="focus-ring grid h-8 w-8 shrink-0 place-items-center rounded-full text-mist/45 transition hover:bg-red-400/10 hover:text-red-300" aria-label={`Remover ${item.name}`}><Trash className="h-4 w-4" /></button></div>) : <p className="py-7 text-center text-sm text-mist/45">Sua bolsa está esperando uma escolha.</p>}
               </div>
               <div className="flex items-end justify-between border-t border-mist/10 py-5"><span className="text-sm text-mist/55">Total</span><span className="font-display text-3xl tracking-[-.07em] text-mint">{formatCurrency(total, store.currency)}</span></div>
-              <form onSubmit={submitOrder} className="grid gap-3" aria-label="Dados para finalizar pedido">
-                <label className="text-xs font-bold text-mist/65">Seu nome<input required value={buyer.name} onChange={(event) => setBuyer({ ...buyer, name: event.target.value })} placeholder="Como podemos te chamar?" className="focus-ring mt-1.5 h-11 w-full rounded-lg border border-mist/15 bg-ink px-3 text-sm text-mist placeholder:text-mist/30" /></label>
-                <label className="text-xs font-bold text-mist/65">Instagram<input required autoCapitalize="none" value={buyer.instagram} onChange={(event) => setBuyer({ ...buyer, instagram: event.target.value })} placeholder="@seuusuario" className="focus-ring mt-1.5 h-11 w-full rounded-lg border border-mist/15 bg-ink px-3 text-sm text-mist placeholder:text-mist/30" /></label>
-                <label className="text-xs font-bold text-mist/65">Telefone <span className="font-normal text-mist/35">(opcional)</span><input value={buyer.phone} onChange={(event) => setBuyer({ ...buyer, phone: event.target.value })} placeholder="(00) 00000-0000" className="focus-ring mt-1.5 h-11 w-full rounded-lg border border-mist/15 bg-ink px-3 text-sm text-mist placeholder:text-mist/30" /></label>
+              <form onSubmit={submitOrder} className="grid gap-3" aria-label="Finalizar pedido no PIX">
+                <label className="text-xs font-bold text-mist/65">Nome completo<input required minLength={2} value={buyer.name} onChange={(event) => setBuyer({ ...buyer, name: event.target.value })} className="focus-ring mt-1.5 h-11 w-full rounded-lg border border-mist/15 bg-ink px-3 text-sm text-mist" /></label>
+                <label className="text-xs font-bold text-mist/65">Instagram <span className="font-normal text-mist/35">(para suporte)</span><input required autoCapitalize="none" value={buyer.instagram} onChange={(event) => setBuyer({ ...buyer, instagram: event.target.value })} placeholder="@seuusuario" className="focus-ring mt-1.5 h-11 w-full rounded-lg border border-mist/15 bg-ink px-3 text-sm text-mist placeholder:text-mist/30" /></label>
+                <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-bold text-mist/65">Telefone<input required inputMode="tel" value={buyer.phone} onChange={(event) => setBuyer({ ...buyer, phone: event.target.value })} placeholder="(62) 99999-9999" className="focus-ring mt-1.5 h-11 w-full rounded-lg border border-mist/15 bg-ink px-3 text-sm text-mist" /></label><label className="text-xs font-bold text-mist/65">CPF/CNPJ<input required inputMode="numeric" value={buyer.taxId} onChange={(event) => setBuyer({ ...buyer, taxId: event.target.value })} placeholder="Somente números" className="focus-ring mt-1.5 h-11 w-full rounded-lg border border-mist/15 bg-ink px-3 text-sm text-mist" /></label></div>
+                <label className="text-xs font-bold text-mist/65">E-mail<input required type="email" value={buyer.email} onChange={(event) => setBuyer({ ...buyer, email: event.target.value })} placeholder="voce@email.com" className="focus-ring mt-1.5 h-11 w-full rounded-lg border border-mist/15 bg-ink px-3 text-sm text-mist" /></label>
+                <label className="flex gap-2 text-xs leading-5 text-mist/55"><input type="checkbox" checked={marketingConsent} onChange={(event) => setMarketingConsent(event.target.checked)} className="mt-0.5 accent-mint" />Aceito receber comunicações sobre este pedido. Opcional — você pode pedir para parar a qualquer momento.</label>
                 {message && <p className="rounded-lg border border-red-300/20 bg-red-300/10 px-3 py-2 text-xs text-red-200" role="alert">{message}</p>}
-                <button disabled={!detailedCart.length || isSubmitting} className="focus-ring mt-2 flex h-12 items-center justify-center gap-2 rounded-lg bg-mint px-4 text-sm font-bold text-ink transition hover:bg-[#d5ff8a] disabled:opacity-40">{isSubmitting ? "Confirmando…" : "Confirmar pedido"}<ChevronRight className="h-4 w-4" /></button>
+                {!pixEnabled && <p className="rounded-lg border border-amber-300/20 bg-amber-300/10 px-3 py-2 text-xs text-amber-100">O PIX está indisponível temporariamente.</p>}
+                <button disabled={!detailedCart.length || isSubmitting} className="focus-ring mt-2 flex h-12 items-center justify-center gap-2 rounded-lg bg-mint px-4 text-sm font-bold text-ink transition hover:bg-[#d5ff8a] disabled:opacity-40">{isSubmitting ? "Gerando PIX…" : "Pagar com PIX"}<ChevronRight className="h-4 w-4" /></button>
               </form>
             </div>
           </div>
         </section>
       </main>
       <footer className="mx-auto flex max-w-7xl flex-col gap-3 px-5 py-8 text-xs text-mist/45 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-10"><span>© {new Date().getFullYear()} {store.name}</span><a className="focus-ring rounded-sm hover:text-mint" href={`mailto:${store.supportEmail}`}>Precisa de ajuda? {store.supportEmail}</a></footer>
+      <a href="https://wa.me/5562981918641" target="_blank" rel="noreferrer" aria-label="Falar com o suporte no WhatsApp" className="focus-ring fixed bottom-5 right-5 z-50 rounded-full bg-mint px-5 py-3 text-sm font-bold text-ink shadow-glow transition hover:bg-[#d5ff8a]">Suporte WhatsApp</a>
+      {pendingOrder && (
+        <PixCheckout
+          order={pendingOrder}
+          currency={store.currency}
+          onClose={() => {
+            setPendingOrder(null);
+            router.push("/marketplace/meus-pedidos");
+          }}
+          onPaid={() => {
+            clearCheckoutId();
+            window.setTimeout(() => router.push("/marketplace/meus-pedidos"), 1200);
+          }}
+        />
+      )}
     </div>
   );
 }

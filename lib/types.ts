@@ -14,17 +14,45 @@ export type CartItem = {
   quantity: number;
 };
 
-export type OrderStatus = "confirmed" | "processing" | "completed" | "cancelled";
+/** Estados internos persistidos para cada tentativa de checkout. */
+export type CheckoutStatus =
+  | "CHECKOUT_STARTED"
+  | "PIX_GENERATED"
+  | "PAYMENT_PENDING"
+  | "PAID"
+  | "EXPIRED"
+  | "CANCELLED"
+  | "ABANDONED"
+  | "ERROR"
+  // Compatibilidade de pedidos produzidos pela versão anterior.
+  | "pending_payment"
+  | "confirmed"
+  | "processing"
+  | "completed"
+  | "cancelled";
+
+export type OrderPayment = {
+  provider: "marcha";
+  marchaUuid?: string;
+  status: string;
+  pix?: {
+    copyAndPaste: string;
+    qrCodeImageBase64: string | null;
+  };
+};
 
 export type Order = {
   id: string;
+  /** Idempotency key criada no navegador e reutilizada ao recarregar a página. */
+  checkoutId?: string;
   customerToken: string;
   buyer: {
     name: string;
     instagram: string;
-    /** Preserva leitura de pedidos antigos que ainda possuam e-mail. */
+    /** E-mail e CPF são exigidos pela Marcha para cobranças avulsas. */
     email?: string;
     phone?: string;
+    taxId?: string;
   };
   items: Array<{
     productId: string;
@@ -33,7 +61,22 @@ export type Order = {
     quantity: number;
   }>;
   total: number;
-  status: OrderStatus;
+  status: CheckoutStatus;
+  paymentStatus?: string;
+  payment?: OrderPayment;
+  paidAt?: string;
+  marchaCreatedAt?: string;
+  source?: string;
+  utm?: {
+    source?: string;
+    medium?: string;
+    campaign?: string;
+  };
+  marketingConsent?: boolean;
+  consentedAt?: string;
+  /** IDs de entrega da Marcha processados; usados para deduplicar webhooks. */
+  processedWebhookEventIds?: string[];
+  lastError?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -57,4 +100,5 @@ export type Settings = {
 
 export type SafeSettings = Omit<Settings, "adminPassword"> & {
   hasAdminPassword: boolean;
+  hasMarchaApiKey: boolean;
 };

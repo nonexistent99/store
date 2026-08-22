@@ -23,7 +23,7 @@ export async function notifyNewOrder(order: Order, settings: Settings): Promise<
           username: `${settings.store.name} · pedidos`,
           embeds: [
             {
-              title: "Novo pedido confirmado",
+              title: order.status === "pending_payment" ? "Novo pedido (aguardando PIX)" : "Pedido pago via PIX",
               color: 0xb8f15d,
               fields: [
                 { name: "Pedido", value: `#${order.id}`, inline: true },
