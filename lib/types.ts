@@ -102,3 +102,32 @@ export type SafeSettings = Omit<Settings, "adminPassword"> & {
   hasAdminPassword: boolean;
   hasMarchaApiKey: boolean;
 };
+
+export type BankPlayer = {
+  id: string;
+  name: string;
+  color: string;
+  balance: number;
+  joinedAt: string;
+};
+
+export type BankTransaction = {
+  id: string;
+  kind: "transfer" | "adjustment" | "system";
+  from?: string;
+  to?: string;
+  amount: number;
+  note: string;
+  createdAt: string;
+};
+
+export type BankGame = {
+  id: string;
+  name: string;
+  code: string;
+  adminKey: string;
+  initialBalance: number;
+  createdAt: string;
+  players: BankPlayer[];
+  transactions: BankTransaction[];
+};

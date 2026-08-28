@@ -2,13 +2,14 @@ import { promises as fs } from "fs";
 import path from "path";
 import { getStore } from "@netlify/blobs";
 
-import type { Order, Product, Settings } from "@/lib/types";
+import type { BankGame, Order, Product, Settings } from "@/lib/types";
 
 const dataDirectory = path.join(process.cwd(), "data");
 const files = {
   products: path.join(dataDirectory, "products.json"),
   orders: path.join(dataDirectory, "orders.json"),
   settings: path.join(dataDirectory, "settings.json"),
+  bankGame: path.join(dataDirectory, "bank-game.json"),
 };
 
 // Netlify Functions have an ephemeral, read-only project filesystem. Keep the
@@ -148,4 +149,12 @@ export async function getSettings() {
 
 export async function saveSettings(settings: Settings) {
   return writeJson(files.settings, settings);
+}
+
+export async function getBankGame() {
+  return readJson<BankGame | null>(files.bankGame, null);
+}
+
+export async function saveBankGame(game: BankGame | null) {
+  return writeJson(files.bankGame, game);
 }

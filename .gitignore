@@ -4,6 +4,10 @@ node_modules
 npm-debug.log*
 .netlify
 
+.env
+.env.local
+.env*.local
+
 # Dados operacionais e segredos não devem ir para o repositório.
 data/orders.json
 data/settings.json
