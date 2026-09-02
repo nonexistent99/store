@@ -1,8 +1,8 @@
 [
   {
     "id": "prd_efeb9ae7da4a",
-    "name": "Claude Code MAX 20x (30d)",
-    "description": "Claude Code MAX 20x acesso privado (30 dias)",
+    "name": "Plano KNG 20x (30d)",
+    "description": "Plano KNG 20x, acesso individual por 30 dias",
     "price": 34990,
     "imageUrl": "https://i.imgur.com/Ch2ODUB.png",
     "active": true,
@@ -11,8 +11,8 @@
   },
   {
     "id": "prd_2912295d320f",
-    "name": "Claude Code MAX 10x (30d)",
-    "description": "- Claude Code MAX 10x acesso privado (30 dias)",
+    "name": "Plano KNG 10x (30d)",
+    "description": "Plano KNG 10x, acesso individual por 30 dias",
     "price": 24990,
     "imageUrl": "https://i.imgur.com/Ch2ODUB.png",
     "active": true,
@@ -21,8 +21,8 @@
   },
   {
     "id": "prd_58adefa0165d",
-    "name": "Claude Code MAX 5x (30d)",
-    "description": "- Claude Code MAX 5x acesso privado (30 dias)",
+    "name": "Plano KNG 5x (30d)",
+    "description": "Plano KNG 5x, acesso individual por 30 dias",
     "price": 15990,
     "imageUrl": "https://i.imgur.com/Ch2ODUB.png",
     "active": true,
@@ -31,8 +31,8 @@
   },
   {
     "id": "prd_aa29a13861ea",
-    "name": "Claude Code Pro",
-    "description": "- Claude Code PRO acesso privado (30 dias)",
+    "name": "Plano KNG Pro (30d)",
+    "description": "Plano KNG Pro, acesso individual por 30 dias",
     "price": 6990,
     "imageUrl": "https://i.imgur.com/Ch2ODUB.png",
     "active": true,

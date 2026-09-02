@@ -16,7 +16,22 @@ function withoutCustomerToken(order: Order) {
 
 function text(value: unknown, max: number) { return typeof value === "string" ? value.trim().slice(0, max) : ""; }
 function digits(value: string) { return value.replace(/\D/g, ""); }
-function isCpfOrCnpj(value: string) { return /^\d{11}$|^\d{14}$/.test(value); }
+function isCpfOrCnpj(value: string) {
+  if (!/^\d{11}$|^\d{14}$/.test(value) || /^(\d)\1+$/.test(value)) return false;
+  const checkDigit = (base: string, factors: number[]) => {
+    const sum = factors.reduce((total, factor, index) => total + Number(base[index]) * factor, 0);
+    const remainder = sum % 11;
+    return remainder < 2 ? 0 : 11 - remainder;
+  };
+  if (value.length === 11) {
+    const first = checkDigit(value.slice(0, 9), [10, 9, 8, 7, 6, 5, 4, 3, 2]);
+    const second = checkDigit(value.slice(0, 9) + first, [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
+    return value.endsWith(`${first}${second}`);
+  }
+  const first = checkDigit(value.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  const second = checkDigit(value.slice(0, 12) + first, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  return value.endsWith(`${first}${second}`);
+}
 
 function customerOwns(order: Order, customerToken: string) { return order.customerToken === customerToken; }
 

@@ -40,6 +40,8 @@ npm run build
 | Discord | Painel `/admin` → Configurações ou `DISCORD_WEBHOOK_URL` | Informe uma URL de webhook HTTPS de um canal. |
 | Pushcut | Painel `/admin` → Configurações ou `PUSHCUT_URL` + `PUSHCUT_API_KEY` | Use uma URL como `https://api.pushcut.io/v1/notifications/NomeDaNotificacao`. |
 | Marcha | Variáveis de ambiente (`MARCHA_API_KEY`) | Chave `mk_live_…` ou `mk_test_…`; nunca é salva no painel. A Marcha exige os dados reais do comprador. |
+| Meta Pixel | `NEXT_PUBLIC_META_PIXEL_ID` | ID público usado para PageView, ViewContent, SelectPlan, InitiateCheckout e Purchase. |
+| Meta CAPI | `META_PIXEL_ID`, `META_CAPI_ACCESS_TOKEN`, `META_GRAPH_API_VERSION` | Variáveis privadas do servidor. Purchase só é enviado depois da confirmação real do pagamento. |
 
 Campos salvos pelo painel têm prioridade sobre as variáveis de ambiente. As integrações são opcionais: se uma URL estiver vazia, ela será ignorada no pedido.
 
@@ -67,6 +69,10 @@ Campos salvos pelo painel têm prioridade sobre as variáveis de ambiente. As in
 | `GET` / `PUT /api/settings` | Lê e atualiza configurações (admin). |
 
 O carrinho envia apenas IDs e quantidades; preço, nome e total são recalculados no servidor a partir de `data/products.json`.
+
+## Meta Ads
+
+O Pixel é carregado apenas quando `NEXT_PUBLIC_META_PIXEL_ID` está definido. A rota `POST /api/meta/events` prepara a Conversions API para `Purchase`: ela relê o pedido no backend, valida o token do cliente e recusa o envio enquanto o status não for pago. Pixel e CAPI usam `purchase_<ID_DO_PEDIDO>` para deduplicação. Defina uma versão ativa da Graph API em `META_GRAPH_API_VERSION`; nenhum ID ou token fica gravado no código.
 
 ## Persistência local e produção
 

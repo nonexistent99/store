@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { isAdminRequest } from "@/lib/auth";
 import { getMarchaApiKey } from "@/lib/marcha";
-import { getOrders, getProducts, getSettings, saveProducts } from "@/lib/storage";
+import { getProducts, getSettings, saveProducts } from "@/lib/storage";
 import type { Product } from "@/lib/types";
 
 function isUsableProduct(body: Record<string, unknown>) {
@@ -14,20 +14,6 @@ function isUsableProduct(body: Record<string, unknown>) {
     typeof body.description === "string" && body.description.trim().length <= 800 &&
     Number.isInteger(price) && price >= 0 && price <= 100_000_000
   );
-}
-
-function buyerLabel(name?: string) {
-  if (!name) return "Cliente";
-  const parts = name.trim().split(/\s+/).slice(0, 2);
-  const initials = parts.map((part) => part[0]?.toUpperCase() || "").join("");
-  return initials || "Cliente";
-}
-
-function statusLabel(status?: string) {
-  if (!status) return "checkout iniciado";
-  if (["PAID", "confirmed", "processing", "completed"].includes(status)) return "ativacao concluida";
-  if (["PAYMENT_PENDING", "pending_payment"].includes(status)) return "pix gerado";
-  return "checkout iniciado";
 }
 
 export async function GET(request: NextRequest) {
@@ -42,25 +28,10 @@ export async function GET(request: NextRequest) {
   }
 
   const settings = await getSettings();
-  const orders = await getOrders();
-  const visibleOrders = orders.filter((order) => !["ERROR", "EXPIRED", "CANCELLED", "cancelled", "ABANDONED"].includes(order.status));
-  const successfulOrders = visibleOrders.filter((order) => ["PAID", "confirmed", "processing", "completed"].includes(order.status)).length;
-
   return NextResponse.json({
     products: products.filter((product) => product.active),
     store: settings.store,
     payments: { pixEnabled: Boolean(getMarchaApiKey()) },
-    socialProof: {
-      totalSignals: visibleOrders.length,
-      successfulOrders,
-      recentOrders: visibleOrders.slice(0, 6).map((order) => ({
-        id: order.id,
-        buyerLabel: buyerLabel(order.buyer?.name),
-        plan: order.items[0]?.name || "Acesso individual",
-        statusLabel: statusLabel(order.status),
-        createdAt: order.createdAt,
-      })),
-    },
   });
 }
 
