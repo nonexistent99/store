@@ -132,7 +132,7 @@ export async function getSettings() {
   const settings = await readJson<Partial<Settings>>(files.settings, defaultSettings);
   return {
     // Do not spread persisted unknown/legacy keys here: older settings files
-    // can contain a Marcha API key, which must never reach a client response.
+    // can contain legacy gateway credentials, which must never reach a client response.
     adminPassword: typeof settings.adminPassword === "string" ? settings.adminPassword : defaultSettings.adminPassword,
     store: { ...defaultSettings.store, ...settings.store },
     notifications: {

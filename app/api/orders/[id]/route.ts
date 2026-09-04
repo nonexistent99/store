@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { syncOrderWithMarcha } from "@/lib/marcha";
+import { syncOrderPayment } from "@/lib/payments";
 import { getOrder } from "@/lib/storage";
 import type { Order } from "@/lib/types";
 
@@ -21,6 +21,6 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     return NextResponse.json({ error: "Pedido não encontrado." }, { status: 404 });
   }
 
-  const synced = await syncOrderWithMarcha(order);
+  const synced = await syncOrderPayment(order);
   return NextResponse.json({ order: withoutCustomerToken(synced) });
 }

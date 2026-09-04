@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { ArrowUpRight, Bag, Check, ChevronRight, Close, Copy, Spark } from "@/components/icons";
 import { formatCurrency } from "@/lib/format";
+import { trackGooglePurchase } from "@/lib/google-analytics-client";
 import { trackMetaEvent } from "@/lib/meta-client";
 import type { CartItem, Order, Product } from "@/lib/types";
 
@@ -481,6 +482,11 @@ export function Marketplace() {
         currency: "BRL",
         order_id: order.id,
       }, eventId);
+      trackGooglePurchase({
+        transactionId: order.id,
+        valueCents: order.total,
+        items: order.items.map((item) => ({ id: item.productId, name: item.name, priceCents: item.price, quantity: item.quantity })),
+      });
       const customerToken = window.localStorage.getItem(customerTokenKey);
       if (customerToken) {
         void fetch("/api/meta/events", {

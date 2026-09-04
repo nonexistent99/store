@@ -2,7 +2,7 @@ import { createHash } from "crypto";
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { isPaid } from "@/lib/marcha";
+import { isPaid } from "@/lib/order-status";
 import { getOrder } from "@/lib/storage";
 
 function sha256(value?: string) {

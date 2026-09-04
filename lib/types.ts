@@ -32,7 +32,8 @@ export type CheckoutStatus =
   | "cancelled";
 
 export type OrderPayment = {
-  provider: "marcha";
+  provider: "sunize" | "marcha";
+  sunizeTransactionId?: string;
   marchaUuid?: string;
   status: string;
   pix?: {
@@ -49,7 +50,7 @@ export type Order = {
   buyer: {
     name: string;
     instagram: string;
-    /** E-mail e CPF são exigidos pela Marcha para cobranças avulsas. */
+    /** E-mail, telefone e CPF/CNPJ são exigidos pela Sunize para cobranças PIX. */
     email?: string;
     phone?: string;
     taxId?: string;
@@ -65,6 +66,8 @@ export type Order = {
   paymentStatus?: string;
   payment?: OrderPayment;
   paidAt?: string;
+  gatewayCreatedAt?: string;
+  /** Legacy timestamp kept for orders created by Marcha. */
   marchaCreatedAt?: string;
   source?: string;
   utm?: {
@@ -74,7 +77,7 @@ export type Order = {
   };
   marketingConsent?: boolean;
   consentedAt?: string;
-  /** IDs de entrega da Marcha processados; usados para deduplicar webhooks. */
+  /** IDs de eventos do gateway processados; usados para deduplicar webhooks. */
   processedWebhookEventIds?: string[];
   lastError?: string;
   createdAt: string;
@@ -100,7 +103,7 @@ export type Settings = {
 
 export type SafeSettings = Omit<Settings, "adminPassword"> & {
   hasAdminPassword: boolean;
-  hasMarchaApiKey: boolean;
+  hasSunizeCredentials: boolean;
 };
 
 export type BankPlayer = {

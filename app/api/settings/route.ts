@@ -9,7 +9,7 @@ function toSafeSettings(settings: Settings): SafeSettings {
   return {
     ...safeSettings,
     hasAdminPassword: Boolean(adminPassword || process.env.ADMIN_PASSWORD),
-    hasMarchaApiKey: Boolean(process.env.MARCHA_API_KEY),
+    hasSunizeCredentials: Boolean(process.env.SUNIZE_API_KEY && process.env.SUNIZE_API_SECRET),
   };
 }
 

@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "crypto";
 
 import { notifyNewOrder } from "@/lib/notifications";
+import { isPaid } from "@/lib/order-status";
 import { getOrders, getSettings, saveOrder } from "@/lib/storage";
 import type { CheckoutStatus, Order } from "@/lib/types";
 
@@ -78,10 +79,6 @@ export function mapMarchaStatus(status: string): CheckoutStatus | null {
     case "PENDING": case "PROCESSING": return "PAYMENT_PENDING";
     default: return null;
   }
-}
-
-export function isPaid(order: Order) {
-  return order.status === "PAID" || order.status === "confirmed" || order.status === "processing" || order.status === "completed";
 }
 
 export async function applyPaymentStatus(order: Order, marchaStatus: string, occurredAt?: string) {

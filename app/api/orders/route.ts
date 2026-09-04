@@ -3,8 +3,9 @@ import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { isAdminRequest } from "@/lib/auth";
-import { createMarchaCharge, getMarchaApiKey, syncOrderWithMarcha } from "@/lib/marcha";
+import { syncOrderPayment } from "@/lib/payments";
 import { claimCheckoutId, findOrderByCheckoutId, getOrders, getProducts, saveOrder } from "@/lib/storage";
+import { createSunizeCharge, getSunizeCredentials } from "@/lib/sunize";
 import type { CartItem, Order } from "@/lib/types";
 
 function withoutCustomerToken(order: Order) {
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest) {
   if (!customerToken || customerToken.length < 16) return NextResponse.json({ error: "Identificação de pedidos ausente." }, { status: 401 });
 
   const mine = orders.filter((order) => customerOwns(order, customerToken));
-  const synced = await Promise.all(mine.filter((order) => order.status === "PAYMENT_PENDING" || order.status === "PIX_GENERATED").slice(0, 8).map(syncOrderWithMarcha));
+  const synced = await Promise.all(mine.filter((order) => order.status === "PAYMENT_PENDING" || order.status === "PIX_GENERATED").slice(0, 8).map(syncOrderPayment));
   const replacements = new Map(synced.map((order) => [order.id, order]));
   return NextResponse.json({ orders: mine.map((order) => withoutCustomerToken(replacements.get(order.id) || order)) });
 }
@@ -123,27 +124,37 @@ export async function POST(request: NextRequest) {
     }
     await saveOrder(order, true);
 
-    const apiKey = getMarchaApiKey();
-    if (!apiKey) {
-      const failed = { ...order, status: "ERROR" as const, lastError: "Marcha API key ausente", updatedAt: new Date().toISOString() };
+    const credentials = getSunizeCredentials();
+    if (!credentials) {
+      const failed = { ...order, status: "ERROR" as const, lastError: "Credenciais Sunize ausentes", updatedAt: new Date().toISOString() };
       await saveOrder(failed);
       return NextResponse.json({ error: "Pagamento PIX ainda não está configurado." }, { status: 503 });
     }
 
     try {
-      const charge = await createMarchaCharge({ apiKey, amountCents: total, customer: { name, taxId, email, phone } });
+      const forwardedIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+      const ip = request.headers.get("x-nf-client-connection-ip")?.trim() || forwardedIp || "127.0.0.1";
+      const charge = await createSunizeCharge({
+        credentials,
+        externalId: order.id,
+        amountCents: total,
+        ip,
+        customer: { name, taxId, email, phone },
+        items: orderItems.map((item) => ({ id: item.productId, title: item.name, description: `Acesso digital ${item.name}`, priceCents: item.price, quantity: item.quantity })),
+        tracking: order.utm,
+      });
       const updated: Order = {
         ...order,
         status: "PIX_GENERATED",
         paymentStatus: charge.status,
-        payment: { provider: "marcha", marchaUuid: charge.uuid, status: charge.status, pix: { copyAndPaste: charge.copyAndPaste, qrCodeImageBase64: charge.qrCodeImageBase64 } },
-        marchaCreatedAt: new Date().toISOString(),
+        payment: { provider: "sunize", sunizeTransactionId: charge.transactionId, status: charge.status, pix: { copyAndPaste: charge.copyAndPaste, qrCodeImageBase64: charge.qrCodeImageBase64 } },
+        gatewayCreatedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
       await saveOrder(updated);
       return NextResponse.json({ order: withoutCustomerToken(updated) }, { status: 201 });
     } catch (error) {
-      const failed = { ...order, status: "ERROR" as const, lastError: error instanceof Error ? error.message : "Marcha charge failed", updatedAt: new Date().toISOString() };
+      const failed = { ...order, status: "ERROR" as const, lastError: error instanceof Error ? error.message : "Sunize charge failed", updatedAt: new Date().toISOString() };
       await saveOrder(failed);
       return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível gerar o PIX." }, { status: 502 });
     }
